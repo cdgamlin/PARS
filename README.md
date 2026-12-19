@@ -3,7 +3,7 @@
 Parses multiple FREE online M3U playlists to generate a custom IPTV.M3U playlist
 
 Generated IPTV.M3U channel list currently contains over 19,000 FREE IPTV channels
-* Python3 used for aggregating M3U files found elsewhere on the net (see [source code](https://github.com/cdgamlin/cdgamlin.github.io/tree/main/PARS))
+* Python3 used for aggregating M3U files found elsewhere on the net (see [source code](https://github.com/cdgamlin/PARS/tree/main/PARS))
 * Channel information is parsed from multiple data fields to obtain useful information, such country of origin
 * Compilation procedure ensures any URL duplicated between M3U files only occurs once in the final file
 * [DOMN:CC] pattern added as suffix to all channel names, which makes it easier to distinguish between similar channels
@@ -20,6 +20,8 @@ Generated IPTV.M3U channel list currently contains over 19,000 FREE IPTV channel
 * The only countries included from the country list site are: AU, CA, NZ, UK, US
 * Unless I get some real demand for it, I will not be adding more countries to the list
 * IPTV.m3u generated playlist is at [https://cdgamlin.github.io/IPTV.m3u](https://cdgamlin.github.io/IPTV.m3u)
+* Project home page: [https://github.com/cdgamlin/PARS](https://github.com/cdgamlin/PARS)
+* Note: the currently hosted playlist is the March 2024 version (19,009 channels). Many stream links in it are now broken; a rebuild with current sources is planned.
 
 # How to install in Kodi
 
@@ -45,25 +47,25 @@ The steps to install IPTV Simple Client with the 19,000 channel list in Kodi are
 1. Launch Kodi
 2. Click Add-ons
 3. Click the add-on browser "opened box" icon
-3. Click Install from repository
-4. Click Kodi Add-on repository
-5. Click PVR clients
-6. Click IPTV Simple Client
-7. Click Install
-8. Wait until you see Add-on installed message
-9. Click IPTV Simple Client
-10. Click Configure
-11. Click Add add-on configuration
-12. Click M3U Play List URL
-13. Enter "https://cdgamlin.github.io/IPTV.m3u" (without quotes)
-14. Click OK (to close the Virtual Keyboard)
-15. Click OK (to close the Configuration Page)
-16. Go back to the Kodi homepage
-17. Click the power options "on/off" icon
-18. Click Exit
-19. Re-launch Kodi
-20. Click TV
-21. Wait until you see 19,000 TV channels are loaded (can take a minute)
+4. Click Install from repository
+5. Click Kodi Add-on repository
+6. Click PVR clients
+7. Click IPTV Simple Client
+8. Click Install
+9. Wait until you see Add-on installed message
+10. Click IPTV Simple Client
+11. Click Configure
+12. Click Add add-on configuration
+13. Click M3U Play List URL
+14. Enter "https://cdgamlin.github.io/IPTV.m3u" (without quotes)
+15. Click OK (to close the Virtual Keyboard)
+16. Click OK (to close the Configuration Page)
+17. Go back to the Kodi homepage
+18. Click the power options "on/off" icon
+19. Click Exit
+20. Re-launch Kodi
+21. Click TV
+22. Wait until you see 19,000 TV channels are loaded (can take a minute)
 
 Once in "TV", the best way to find channels is to press left, click "Group", then choose the category you are interested in
 
