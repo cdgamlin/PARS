@@ -26,6 +26,10 @@ Fixes over the 2024 version:
   Client cannot play) are filtered out, so the public playlist stays
   safe to publish and load on a family TV. "Adult Swim" is not
   X-rated and is kept.
+- Channel names carry the 2024 version's "[DOMAIN:CC]" suffix
+  (e.g. "Bloomberg TV [AMGI:TV]"): a 4-char consonant compression
+  of the stream host's domain plus a 2-letter country code. Title
+  case is otherwise left as the source had it.
 """
 import json
 import re
@@ -102,6 +106,66 @@ GROUP_ALIASES = {
 }
 COUNTRY_PREFIX_RE = re.compile(
     r"^(AU|NZ|UK|US|CA|IE|EN|FAST)\s*-\s*", re.I)
+
+# "[DOMAIN:CC]" title suffix, as in the 2024 version. Source labels
+# that name a country, used when the stream host's TLD cannot: the
+# old code treated ".tv" and ".nz" hosts as unknown (".nz" because
+# i.mjh.nz hosts Australian channels too) and fell back to the
+# channel's country. EN/FAST sources name no country -> "TV".
+LABEL_COUNTRY = {"AU": "AU", "NZ": "NZ", "UK": "UK", "US": "US",
+                 "CA": "CA", "IE": "IE"}
+# Fallback from a source group naming a country (subset of the 2024
+# config's COUNTRY_TO_SUBCONTINENT_AND_CODE, English sources only).
+GROUP_COUNTRY = {
+    "australia": "AU", "new zealand": "NZ", "uk": "UK",
+    "united kingdom": "UK", "great britain": "UK", "usa": "US",
+    "united states": "US", "canada": "CA", "ireland": "IE",
+}
+SUFFIX_RE = re.compile(r"\[[A-Z0-9]{4}:[A-Z]{2}\]\s*$")
+# Stream proxy hosts whose TLD says nothing about the channel's
+# country (jmp2.uk proxies Pluto/Samsung streams for every region),
+# treated like the old ".nz" case: fall back to the source label.
+PROXY_HOSTS = {"jmp2.uk"}
+
+
+def _host(url):
+    return url.split("/")[2].split(":")[0] if "://" in url else ""
+
+
+def domain_code(url):
+    """4-char domain code, 2024 algorithm: second-level host label,
+    upper-cased, digits-only labels blanked, padded with 'ZYZ', then
+    consonant-compressed (first char kept, vowels/hyphens dropped
+    from the middle, last 4 of the padded string kept), cut to 4.
+    e.g. amagi.tv -> AMGI, pluto.tv -> PLTO, an IP host -> ZZYZ."""
+    parts = _host(url).split(".")
+    label = parts[-2].upper() if len(parts) >= 2 else ""
+    padded = ("" if label.isdigit() else label) + "ZYZ"
+    kept = [c for i, c in enumerate(padded)
+            if c not in "AEIOU-" or i == 0 or i == len(padded) - 4]
+    return (padded[0] + "".join(kept[1:-4]) + padded[-4:])[:4]
+
+
+def country_code(url, label="", group=""):
+    """2-letter country code: host TLD, with the 2024 fallback for
+    ".tv"/".nz" hosts to the channel's source country."""
+    host = _host(url).lower()
+    tld = host.split(".")[-1].upper()
+    code = tld if len(tld) == 2 and tld.isalpha() else "TV"
+    if any(host == p or host.endswith("." + p) for p in PROXY_HOSTS):
+        code = "TV"  # proxy TLD, not the channel's country
+    if code in ("TV", "NZ"):
+        code = (LABEL_COUNTRY.get((label or "").upper())
+                or GROUP_COUNTRY.get((group or "").strip().lower())
+                or "TV")
+    return code
+
+
+def add_title_suffix(title, url, label="", group=""):
+    """Append ' [DOMAIN:CC]' unless the title already ends with one."""
+    if SUFFIX_RE.search(title):
+        return title
+    return f"{title} [{domain_code(url)}:{country_code(url, label, group)}]"
 
 
 def normalize_group(group):
@@ -186,9 +250,10 @@ def parse_playlist(text, label="", stats=None):
             # Type-only groups: the source label (AU/UK/FAST...) is
             # deliberately not prefixed, so e.g. every country's
             # Comedy channels share one "Comedy" group.
+            raw_group = group
             group = normalize_group(group)
             yield {
-                "title": title,
+                "title": add_title_suffix(title, line, label, raw_group),
                 "url": line,
                 "tvg-id": attrs.get("tvg-id", ""),
                 "tvg-logo": attrs.get("tvg-logo", ""),

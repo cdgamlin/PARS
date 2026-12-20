@@ -2,7 +2,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "PARS"))
-from PARS import aggregate, normalize_group, parse_playlist, render
+from PARS import (add_title_suffix, aggregate, country_code, domain_code,
+                  normalize_group, parse_playlist, render)
 
 SAMPLE = """#EXTM3U x-tvg-url="https://example.com/guide.xml"
 #EXTINF:-1 tvg-id="ABCNews.au@Sydney" tvg-logo="https://i.imgur.com/x.png" group-title="News",ABC News (Australia) (720p)
@@ -21,7 +22,7 @@ def test_parse_keeps_vlcopt_and_tvg_id():
     chans = list(parse_playlist(SAMPLE, "AU"))
     assert len(chans) == 4
     duna = chans[1]
-    assert duna["title"] == "Duna, World"          # comma in title kept
+    assert duna["title"] == "Duna, World [EXMP:AU]"  # comma kept, suffix added
     assert duna["options"] == ["#EXTVLCOPT:http-user-agent=Mozilla/5.0"]
     assert chans[0]["tvg-id"] == "ABCNews.au@Sydney"
     assert chans[0]["group-title"] == "News"  # type only, no label prefix
@@ -62,7 +63,7 @@ https://example.com/swim.m3u8
 https://www.youtube.com/watch?v=abc
 """
     titles = [c["title"] for c in parse_playlist(text, "AU")]
-    assert titles == ["Adult Swim"]
+    assert titles == ["Adult Swim [EXMP:AU]"]
 
 
 def test_nsfw_names_filtered_pop_adult_kept_and_stats_counted():
@@ -82,7 +83,7 @@ https://example.com/movie2.m3u8?token=secret
 """
     stats = {}
     titles = [c["title"] for c in parse_playlist(text, "AU", stats)]
-    assert titles == ["Stingray Pop Adult"]
+    assert titles == ["Stingray Pop Adult [EXMP:AU]"]
     assert stats == {"raw": 6, "nsfw": 3, "token": 2}
 
 
@@ -110,4 +111,34 @@ def test_groups_are_type_only_and_synonyms_merged():
 https://example.com/funny.m3u8
 """
     chans = list(parse_playlist(text, "UK"))
+    assert chans[0]["group-title"] == "Comedy"
+
+
+def test_domain_country_suffix_like_2024_version():
+    # Examples in the old list's style: amagi.tv host -> [AMGI:TV].
+    assert domain_code("https://cdn.tsv2.amagi.tv/x/playlist.m3u8") == "AMGI"
+    assert domain_code("https://service-stitcher.clusters.pluto.tv/x") == "PLTO"
+    assert domain_code("http://194.9.27.164:8103/play/FAN/index.m3u8") == "ZZYZ"
+    assert add_title_suffix("Bloomberg TV", "https://x.amagi.tv/a.m3u8") == \
+        "Bloomberg TV [AMGI:TV]"
+    # Title case kept, no double-append.
+    assert add_title_suffix("Bloomberg TV [AMGI:TV]",
+                            "https://x.amagi.tv/a.m3u8") == "Bloomberg TV [AMGI:TV]"
+    # Real ccTLD wins; .tv/.nz fall back to the source country label.
+    assert country_code("https://stream.example.co.uk/a.m3u8", "US") == "UK"
+    assert country_code("https://i.mjh.nz/au/x.m3u8", "AU") == "AU"
+    assert country_code("https://i.mjh.nz/nz/x.m3u8", "NZ") == "NZ"
+    assert country_code("https://x.pluto.tv/a.m3u8", "US") == "US"
+    assert country_code("https://x.pluto.tv/a.m3u8", "FAST") == "TV"
+    assert country_code("https://x.example.com/a.m3u8", "", "Australia") == "AU"
+    # jmp2.uk is a stream proxy for all regions, not a UK channel.
+    assert country_code("https://jmp2.uk/plu-us.m3u8", "US") == "US"
+    assert country_code("https://jmp2.uk/sam-gb.m3u8", "UK") == "UK"
+    # Suffix is applied when parsing, using the source label.
+    text = """#EXTM3U
+#EXTINF:-1 group-title="Comedy",Funny Channel
+https://x.amagi.tv/funny.m3u8
+"""
+    chans = list(parse_playlist(text, "UK"))
+    assert chans[0]["title"] == "Funny Channel [AMGI:UK]"
     assert chans[0]["group-title"] == "Comedy"

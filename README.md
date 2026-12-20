@@ -2,12 +2,13 @@
 
 Parses multiple FREE online M3U playlists to generate a custom IPTV.m3u playlist
 
-Generated IPTV.m3u channel list currently contains 4,668 FREE IPTV channels (rebuilt December 2026)
+Generated IPTV.m3u channel list currently contains 4,659 FREE IPTV channels (rebuilt December 2026)
 * Python3 used for aggregating M3U files found elsewhere on the net (see [source code](https://github.com/cdgamlin/PARS/tree/main/PARS))
 * Sources are English-speaking country lists (AU, NZ, UK, US, CA, IE) plus free FAST services (Pluto TV, Samsung TV Plus, Roku, Tubi); see `PARS/sources.txt`
 * Australian channels include the Adelaide free-to-air line-up; many UK/US/CA streams are geo-blocked from Australia
 * Compilation procedure ensures any URL duplicated between M3U files only occurs once in the final file
 * Channels are grouped by type only (eg: "Comedy", "Movies", "News", "Sports") — every country's Comedy channels share one "Comedy" group, with no country prefix. Channels whose source group names a place or service rather than a type go in "General"
+* Channel names end with a "[DOMAIN:CC]" suffix like the original version (eg: "Seven [MJHZ:AU]", "BET x Tyler Perry Comedy [JMP2:US]") — a 4-letter code for the stream host's domain plus a 2-letter country code
 * X-rated channels are filtered out by the parser, so the playlist is family-safe
 * Tokenised stream URLs are also filtered out, so no upstream tokens are republished; Plex is excluded for this reason
 * A dead source no longer breaks the run: it is reported and skipped
