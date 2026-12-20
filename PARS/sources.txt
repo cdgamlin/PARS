@@ -1,34 +1,56 @@
-# List of websites to get M3U playlists from
+# PARS sources — FULL English version. Format: LABEL URL
+# (label prefixes the Kodi group, so Group view browses by country)
+#
+# Built 2026-12-20. Replaces the dead 2024 sources (i.mjh.nz Pluto/
+# Samsung/Plex/Stirr playlists and the five tousecurity country lists).
+# English-speaking countries: AU, NZ, UK, US, CA, IE, plus English-
+# region FAST services (Pluto TV, Samsung TV Plus, Roku, Tubi).
+#
+# Plex sources are deliberately EXCLUDED: Plex stream URLs carry an
+# upstream X-Plex-Token, and publishing this playlist would republish
+# those tokens. The parser also drops any channel whose URL contains
+# X-Plex-Token, as a safeguard.
+#
+# NSFW channels are filtered by the parser (XXX/Adult groups and known
+# adult channel names), so the public playlist stays family-safe even
+# if a source adds adult channels back.
+#
+# NOTE: many UK/US/CA streams are geo-blocked from Australia. This is
+# the full list; expect a good share of overseas channels not to play
+# in Adelaide.
+# Guide for Kodi: https://i.mjh.nz/au/Adelaide/epg.xml.gz
+#                 https://i.mjh.nz/nz/epg.xml.gz
 
-# ~9100 channels (Mixed)
-https://iptv-org.github.io/iptv/index.m3u
+# --- Australia / New Zealand free-to-air ---
+AU https://i.mjh.nz/au/Adelaide/raw-tv.m3u8
+NZ https://i.mjh.nz/nz/raw-tv.m3u8
 
-# ~1200 channels (Mixed)
-https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8
+# --- iptv-org by country (UK code is "uk", not "gb") ---
+AU https://iptv-org.github.io/iptv/countries/au.m3u
+NZ https://iptv-org.github.io/iptv/countries/nz.m3u
+UK https://iptv-org.github.io/iptv/countries/uk.m3u
+US https://iptv-org.github.io/iptv/countries/us.m3u
+CA https://iptv-org.github.io/iptv/countries/ca.m3u
+IE https://iptv-org.github.io/iptv/countries/ie.m3u
 
-# ~2000 channels (Pluto)
-https://i.mjh.nz/PlutoTV/all.m3u8
+# --- Free-TV by country + English categories ---
+AU https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_australia.m3u8
+UK https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_uk.m3u8
+US https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_usa.m3u8
+CA https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_canada.m3u8
+IE https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_ireland.m3u8
+EN https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_zz_news_en.m3u8
+EN https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_zz_documentaries_en.m3u8
+EN https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_zz_music_en.m3u8
+EN https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_zz_movies.m3u8
 
-# ~1300 channels (Samsung)
-https://i.mjh.nz/SamsungTVPlus/all.m3u8
-
-# ~400 channels (Plex)
-https://i.mjh.nz/Plex/all.m3u8
-
-# ~50 channels (Stirr)
-https://i.mjh.nz/Stirr/all.m3u8
-
-# ~170 channels (Australia)
-https://d.tousecurity.com/wp-content/plugins/download-attachments/includes/download.php?id=16346
-
-# ~500 channels (Canada)
-https://d.tousecurity.com/wp-content/plugins/download-attachments/includes/download.php?id=16362
-
-# ~10 channels (New Zealand)
-https://d.tousecurity.com/wp-content/plugins/download-attachments/includes/download.php?id=16419
-
-# ~1700 channels (UK)
-https://d.tousecurity.com/wp-content/plugins/download-attachments/includes/download.php?id=16435
-
-# ~2800 channels (US)
-https://d.tousecurity.com/wp-content/plugins/download-attachments/includes/download.php?id=16440
+# --- FAST services, English regions (BuddyChewChew/app-m3u-generator,
+# regenerated daily; unofficial, can disappear on takedown) ---
+UK https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/plutotv_gb.m3u
+CA https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/plutotv_ca.m3u
+US https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/plutotv_us.m3u
+UK https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/samsungtvplus_gb.m3u
+CA https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/samsungtvplus_ca.m3u
+US https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/samsungtvplus_us.m3u
+FAST https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/roku_all.m3u
+FAST https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/tubi_all.m3u

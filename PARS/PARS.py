@@ -1,78 +1,228 @@
+#!/usr/bin/env python3
+"""PARS: Playlist Aggregator Refiner Scheme (fixed version).
+
+Aggregates free, publicly listed M3U playlists into one IPTV.m3u.
+
+Fixes over the 2024 version:
+- A dead source no longer kills the run: each source is fetched with a
+  timeout, failures are reported and skipped, and the run only fails
+  if *every* source fails.
+- #EXTVLCOPT / #EXTHTTP lines between #EXTINF and the stream URL are
+  kept (they carry the user-agent / referrer some streams need)
+  instead of silently dropping those channels.
+- Channels with no tvg-logo no longer crash the write step.
+- tvg-id is preserved, so an EPG can match channels.
+- Attribute parsing handles commas inside quoted values and titles
+  containing commas.
+- Sources can carry a label ("AU https://...") used to prefix the
+  group, so Kodi's Group view browses by country then category.
+- X-rated channels and YouTube/Twitch page links (which IPTV Simple
+  Client cannot play) are filtered out, so the public playlist stays
+  safe to publish and load on a family TV. "Adult Swim" is not
+  X-rated and is kept.
+"""
 import json
 import re
-import random
+import sys
+import urllib.error
 import urllib.request
+from pathlib import Path
 
-with open('config.json', 'r') as rfile:
-    config = json.load(rfile)
+HERE = Path(__file__).resolve().parent
+ATTR_RE = re.compile(r'([\w-]+)="([^"]*)"')
+# Group names that mark a channel as X-rated, plus known adult brands.
+ADULT_GROUP_RE = re.compile(r"\b(adult|xxx|erotic|porn|18\+)\b", re.I)
+ADULT_TITLE_RE = re.compile(
+    r"\b(playboy|hustler|brazzers|penthouse|dorcel|babestation|"
+    r"vivid tv|redlight|erox{1,3}|private tv|visit-x|jasmin tv|"
+    r"erotic|porn|xxx)\b", re.I)
+UNPLAYABLE_HOSTS = ("youtube.com", "youtu.be", "twitch.tv")
 
-INPUT_FILE = config['INPUT_FILE']
-OUTPUT_FILE = config['OUTPUT_FILE']
-USER_AGENTS = config['USER_AGENTS']
-EDIT_GROUP_TITLES = config['EDIT_GROUP_TITLES']
-COUNTRY_TO_SUBCONTINENT_AND_CODE = config['COUNTRY_TO_SUBCONTINENT_AND_CODE']
-EDIT_TITLES = config['EDIT_TITLES']
 
-with open(INPUT_FILE, 'r') as rfile:
-    sources = rfile.read().splitlines()
+def exclusion_reason(title, group, url):
+    """'nsfw', 'unplayable', 'token', or None if the channel is kept."""
+    low = url.lower()
+    if "x-plex-token" in low or re.search(r"[?&]token=", low):
+        return "token"  # never republish upstream tokenised stream URLs
+    if any(host in low for host in UNPLAYABLE_HOSTS):
+        return "unplayable"
+    # "Adult Swim" (cartoons) and "adult contemporary" music are fine,
+    # whether they appear in the title or the group name.
+    clean_group = re.sub(r"adult (swim|contemporary)", "", group, flags=re.I)
+    if ADULT_GROUP_RE.search(clean_group):
+        return "nsfw"
+    cleaned = re.sub(r"adult (swim|contemporary)", "", title, flags=re.I)
+    if ADULT_TITLE_RE.search(cleaned):
+        return "nsfw"
+    return None
 
-m3ulist = []
-for url in sources:
-    if url.startswith('#') or url=='':
-        continue
-    assert(url.startswith('http://') or url.startswith('https://'))
-    response = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': random.choice(USER_AGENTS)}))
-    download = response.read().decode('utf-8').split('\n')
-    for x in range(len(download)):
-        if download[x].startswith('#EXTINF:') and download[x+1].startswith('http'):
-            m3ulist += [f'{download[x]}" link="{download[x+1]}"'.replace(',',' title="')]
 
-m3ulist = [{key: value for key, value in re.compile(r'(\S+)="([^"]*)"').findall(x)} for x in m3ulist]
-link_dct = {}
-dct_list = []
-for dct in m3ulist:
-    if dct['link'] in link_dct:
-        existing_dct = link_dct[dct['link']]
-        for key, value in dct.items():
-            if key not in existing_dct:
-                existing_dct[key] = value
+def is_excluded(title, group, url):
+    """True for X-rated channels and links Kodi cannot play directly."""
+    return exclusion_reason(title, group, url) is not None
+
+
+def parse_extinf(line):
+    """Split an #EXTINF line into (attrs dict, title)."""
+    # Title starts at the first comma outside quotes.
+    in_quotes = False
+    for i, ch in enumerate(line):
+        if ch == '"':
+            in_quotes = not in_quotes
+        elif ch == "," and not in_quotes:
+            head, title = line[:i], line[i + 1:].strip()
+            break
     else:
-        dct_list.append(dct)
-        link_dct[dct['link']] = dct
-m3ulist = dct_list
+        head, title = line, ""
+    return dict(ATTR_RE.findall(head)), title
 
-domain=[x['link'].split('/')[2].split('.')[-2].upper() for x in m3ulist]
-domain=[(x if not x.isdigit() else '')+'ZYZ' for x in domain]
-domain=[(x[0] + ''.join([char for i, char in enumerate(x) if char not in 'AEIOU-' or i == 0 or i == len(x)-4][1:-4]) + x[-4:])[:4] for x in domain]
 
-country_code = [x['link'].split('/')[2].split('.')[-1].split(':')[0] for x in m3ulist]
-country_code = [x.upper() if len(x)==2 and not x.isdigit() else 'TV' for x in country_code]
+def parse_playlist(text, label="", stats=None):
+    """Yield channel dicts from M3U text."""
+    pending = None  # (attrs, title, option lines)
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("#EXTINF:"):
+            attrs, title = parse_extinf(line)
+            pending = (attrs, title, [])
+        elif line.startswith(("#EXTVLCOPT:", "#EXTHTTP:")) and pending:
+            pending[2].append(line)
+        elif line.startswith("#"):
+            continue
+        elif pending and line.startswith(("http://", "https://")):
+            attrs, title, options = pending
+            pending = None
+            if not title:
+                continue
+            if stats is not None:
+                stats["raw"] = stats.get("raw", 0) + 1
+            group = (attrs.get("group-title") or "General").split(";")[0].strip() or "General"
+            reason = exclusion_reason(title, group, line)
+            if reason:
+                if stats is not None:
+                    stats[reason] = stats.get(reason, 0) + 1
+                continue
+            if label:
+                group = f"{label} - {group}"
+            yield {
+                "title": title,
+                "url": line,
+                "tvg-id": attrs.get("tvg-id", ""),
+                "tvg-logo": attrs.get("tvg-logo", ""),
+                "group-title": group,
+                "options": options,
+            }
+        else:
+            pending = None
 
-group_title = [x['group-title'].split(';')[-1] if 'group-title' in x else 'XYZ' for x in m3ulist]
-for key, value in EDIT_GROUP_TITLES.items():
-    group_title = [x.replace(key,value) for x in group_title]
-group_title = [x.lower() for x in group_title]
 
-# 'NZ' needs to be treated as 'TV', as 'NZ' country code is problematic due to M3U lists from https://i.mjh.nz
-country_code = [(COUNTRY_TO_SUBCONTINENT_AND_CODE.get(x[0],['','TV'])[1] if x[1] in ['TV','NZ'] else x[1]) for x in zip(group_title,country_code)]
+def fetch(url, user_agent, timeout=30):
+    req = urllib.request.Request(url, headers={"User-Agent": user_agent})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8", errors="replace")
 
-group_title = [f"X:{COUNTRY_TO_SUBCONTINENT_AND_CODE[x][0]}" if x in COUNTRY_TO_SUBCONTINENT_AND_CODE else x for x in group_title]
 
-m3ulist = [{**dct1, **dct2} for dct1, dct2 in zip(m3ulist, [{'domain':x.upper()} for x in domain])]
-m3ulist = [{**dct1, **dct2} for dct1, dct2 in zip(m3ulist, [{'country-code':x.upper()} for x in country_code])]
-m3ulist = [{**dct1, **dct2} for dct1, dct2 in zip(m3ulist, [{'group-title':x.upper()} for x in group_title])]
+def read_sources(path):
+    """Each non-comment line is '[LABEL ]URL'."""
+    sources = []
+    for raw in Path(path).read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(None, 1)
+        if len(parts) == 2 and not parts[0].startswith("http"):
+            label, url = parts
+        else:
+            label, url = "", line
+        sources.append((label, url))
+    return sources
 
-title = [f"{x['title']} [{x['domain']}:{x['country-code']}]".replace('#','').strip().upper() for x in m3ulist]
-for key, value in EDIT_TITLES.items():
-    title =[(x.replace(key.upper(), '', 1).strip()[:-10] + value + x[-10:] if x.startswith(key.upper()) else x) for x in title]
-m3ulist = [{**dct1, **dct2} for dct1, dct2 in zip(m3ulist, [{'title':x.strip().upper()} for x in title])]
 
-m3ulist = sorted(m3ulist, key=lambda x: x['title'].lower())
-m3ulist = sorted(m3ulist, key=lambda x: x['group-title'].lower())
+def aggregate(sources, user_agent, fetcher=fetch):
+    """Fetch and merge sources. Returns (channels, report lines)."""
+    by_url = {}
+    report = []
+    ok = 0
+    totals = {"raw": 0, "nsfw": 0, "unplayable": 0, "token": 0,
+              "kept_before_dedupe": 0}
+    for label, url in sources:
+        try:
+            text = fetcher(url, user_agent)
+        except Exception as exc:  # dead source: report and keep going
+            report.append(f"SKIPPED {label} {url}: {exc}")
+            continue
+        stats = {}
+        found = list(parse_playlist(text, label, stats))
+        for key in totals:
+            if key != "kept_before_dedupe":
+                totals[key] += stats.get(key, 0)
+        totals["kept_before_dedupe"] += len(found)
+        if not found:
+            report.append(f"SKIPPED {label} {url}: no channels parsed")
+            continue
+        ok += 1
+        report.append(
+            f"OK      {label} {url}: raw={stats.get('raw', 0)} "
+            f"kept={len(found)} nsfw_filtered={stats.get('nsfw', 0)} "
+            f"unplayable_filtered={stats.get('unplayable', 0)} "
+            f"token_filtered={stats.get('token', 0)}")
+        for ch in found:
+            existing = by_url.get(ch["url"])
+            if existing is None:
+                by_url[ch["url"]] = ch
+            else:  # merge any metadata the first copy lacked
+                for key in ("tvg-id", "tvg-logo"):
+                    if not existing[key] and ch[key]:
+                        existing[key] = ch[key]
+                if not existing["options"] and ch["options"]:
+                    existing["options"] = ch["options"]
+    if ok == 0:
+        raise RuntimeError("every source failed; not writing an empty playlist")
+    channels = sorted(by_url.values(),
+                        key=lambda c: (c["group-title"].lower(), c["title"].lower()))
+    totals["duplicates_removed"] = totals["kept_before_dedupe"] - len(channels)
+    totals["final"] = len(channels)
+    report.append(
+        f"TOTALS  raw={totals['raw']} nsfw_filtered={totals['nsfw']} "
+        f"unplayable_filtered={totals['unplayable']} "
+        f"token_filtered={totals['token']} "
+        f"kept_before_dedupe={totals['kept_before_dedupe']} "
+        f"duplicates_removed={totals['duplicates_removed']} "
+        f"final={totals['final']}")
+    return channels, report
 
-with open(OUTPUT_FILE, 'w') as wfile:
-    wfile.write('#EXTM3U\n')
-    tvg_chno = 1
-    for entry in m3ulist:
-        wfile.write(f'#EXTINF:-1 tvg-chno="{tvg_chno}" group-title="{entry["group-title"]}" tvg-logo="{entry["tvg-logo"]}",{entry["title"]}\n{entry["link"]}\n\n')
-        tvg_chno += 1
+
+EPG_URLS = ("https://i.mjh.nz/au/Adelaide/epg.xml.gz,"
+            "https://i.mjh.nz/nz/epg.xml.gz")
+
+
+def render(channels):
+    lines = [f'#EXTM3U x-tvg-url="{EPG_URLS}"']
+    for n, ch in enumerate(channels, 1):
+        attrs = f'tvg-chno="{n}" group-title="{ch["group-title"]}"'
+        if ch["tvg-id"]:
+            attrs += f' tvg-id="{ch["tvg-id"]}"'
+        if ch["tvg-logo"]:
+            attrs += f' tvg-logo="{ch["tvg-logo"]}"'
+        lines.append(f"#EXTINF:-1 {attrs},{ch['title']}")
+        lines.extend(ch["options"])
+        lines.append(ch["url"])
+        lines.append("")
+    return "\n".join(lines)
+
+
+def main():
+    config = json.loads((HERE / "config.json").read_text(encoding="utf-8"))
+    sources = read_sources(HERE / config.get("INPUT_FILE", "sources.txt"))
+    channels, report = aggregate(sources, config["USER_AGENT"])
+    out = HERE.parent / config.get("OUTPUT_FILE", "IPTV.m3u")
+    out.write_text(render(channels), encoding="utf-8")
+    print("\n".join(report))
+    print(f"Wrote {len(channels)} channels to {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
