@@ -11,7 +11,7 @@ Generated IPTV.m3u channel list currently contains 4,668 FREE IPTV channels (reb
 * X-rated channels are filtered out by the parser, so the playlist is family-safe
 * Tokenised stream URLs are also filtered out, so no upstream tokens are republished; Plex is excluded for this reason
 * A dead source no longer breaks the run: it is reported and skipped
-* The playlist is regenerated weekly by a GitHub Action so it does not go stale
+* Regenerate any time with `python3 PARS/PARS.py`
 * IPTV.m3u generated playlist is at [https://cdgamlin.github.io/IPTV.m3u](https://cdgamlin.github.io/IPTV.m3u)
 * Project home page: [https://github.com/cdgamlin/PARS](https://github.com/cdgamlin/PARS)
 * Programme guide (EPG) for Kodi: `https://i.mjh.nz/au/Adelaide/epg.xml.gz`
