@@ -14,8 +14,14 @@ Fixes over the 2024 version:
 - tvg-id is preserved, so an EPG can match channels.
 - Attribute parsing handles commas inside quoted values and titles
   containing commas.
-- Sources can carry a label ("AU https://...") used to prefix the
-  group, so Kodi's Group view browses by country then category.
+- Groups are by type only ("Comedy", "Movies", "News"), never by
+  country: source labels ("AU https://...") are kept for the build
+  report, but AU/UK/US Comedy all land in one "Comedy" group in
+  Kodi's Group view. Synonyms from different sources (Sport/Sports,
+  Documentaries/Documentary, Reality TV/Reality) are normalised to
+  one name; channels whose source group names a place or service
+  rather than a type (Adelaide, UK, Fast Tubi, Undefined) go to
+  "General".
 - X-rated channels and YouTube/Twitch page links (which IPTV Simple
   Client cannot play) are filtered out, so the public playlist stays
   safe to publish and load on a family TV. "Adult Swim" is not
@@ -37,6 +43,79 @@ ADULT_TITLE_RE = re.compile(
     r"vivid tv|redlight|erox{1,3}|private tv|visit-x|jasmin tv|"
     r"erotic|porn|xxx)\b", re.I)
 UNPLAYABLE_HOSTS = ("youtube.com", "youtu.be", "twitch.tv")
+
+# Type-only group taxonomy. Keys are source group names lower-cased
+# (after any country label prefix is stripped); values are the one
+# group name used in the playlist. In the spirit of the 2024
+# config's EDIT_GROUP_TITLES, but "General" replaces its "XYZ" dump
+# and Movies/Series/Classic stay separate instead of "Cinematic".
+GROUP_ALIASES = {
+    # Place/service/uncategorised groups carry no type -> General.
+    "adelaide": "General", "au": "General", "australia": "General",
+    "canada": "General", "ireland": "General", "nz": "General",
+    "uk": "General", "usa": "General", "fast tubi": "General",
+    "new on pluto tv": "General", "other": "General",
+    "undefined": "General", "general": "General",
+    "action & drama": "Drama", "bingeable drama": "Drama",
+    "romance": "Drama",
+    "animals": "Documentary", "animals + nature": "Documentary",
+    "animals & nature": "Documentary", "documentaries": "Documentary",
+    "documentary": "Documentary", "documentary + science": "Documentary",
+    "environment": "Documentary", "history + science": "Documentary",
+    "nature": "Documentary",
+    "nature, history & science": "Documentary", "science": "Documentary",
+    "animated": "Animation",
+    "anime": "Anime & Gaming", "gaming & tech": "Anime & Gaming",
+    "art": "Lifestyle", "culture": "Lifestyle", "health": "Lifestyle",
+    "lifestyle & pop culture": "Lifestyle", "travel": "Lifestyle",
+    "auction": "Shopping", "shop": "Shopping",
+    "auto & motorsports": "Sports", "motor sports": "Sports",
+    "3x3 basketball": "Sports", "bowling": "Sports",
+    "pro wrestling": "Sports", "sport": "Sports",
+    "sports & outdoors": "Sports",
+    "outdoor": "Outdoors",
+    "card games": "Game Shows", "daytime + game shows": "Game Shows",
+    "game show": "Game Shows",
+    "daytime & talk shows": "Entertainment",
+    "tv & entertainment": "Entertainment",
+    "classic tv": "Classic", "western & classic tv": "Classic",
+    "classic tv comedy": "Comedy",
+    "competition reality": "Reality", "reality competition": "Reality",
+    "reality tv": "Reality", "real life adventure": "Reality",
+    "cooking": "Home & Food", "food & travel": "Home & Food",
+    "home + food": "Home & Food", "home improvement": "Home & Food",
+    "crime drama": "Crime", "true crime": "Crime",
+    "educational": "Education",
+    "en español": "Spanish", "latino": "Spanish",
+    "faith & family": "Religious",
+    "children-music": "Kids",
+    "holiday": "Holiday", "merry christmas!": "Holiday",
+    "season's greetings": "Holiday",
+    "local news": "News", "news & opinion": "News",
+    "news + opinion": "News", "world": "News",
+    "music & ambient": "Music", "music videos": "Music",
+    "relax": "Ambiance",
+    "sci-fi & fantasy": "Sci-Fi", "sci-fi + fantasy": "Sci-Fi",
+    "sci-fi & horror": "Sci-Fi",
+    "tv series": "Series",
+    "vod movies": "Movies", "film": "Movies", "cinematic": "Movies",
+}
+COUNTRY_PREFIX_RE = re.compile(
+    r"^(AU|NZ|UK|US|CA|IE|EN|FAST)\s*-\s*", re.I)
+
+
+def normalize_group(group):
+    """Map a source group name to a type-only group name."""
+    name = COUNTRY_PREFIX_RE.sub("", (group or "").strip())
+    name = re.sub(r"\s*\([A-Za-z]{2}\)\s*$", "", name).strip()
+    name = re.sub(r"\s+", " ", name)
+    if not name:
+        return "General"
+    alias = GROUP_ALIASES.get(name.lower())
+    if alias:
+        return alias
+    # Unknown type: keep it, tidied ("Home + Food" style -> "&").
+    return name.replace(" + ", " & ")
 
 
 def exclusion_reason(title, group, url):
@@ -104,8 +183,10 @@ def parse_playlist(text, label="", stats=None):
                 if stats is not None:
                     stats[reason] = stats.get(reason, 0) + 1
                 continue
-            if label:
-                group = f"{label} - {group}"
+            # Type-only groups: the source label (AU/UK/FAST...) is
+            # deliberately not prefixed, so e.g. every country's
+            # Comedy channels share one "Comedy" group.
+            group = normalize_group(group)
             yield {
                 "title": title,
                 "url": line,

@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "PARS"))
-from PARS import aggregate, parse_playlist, render
+from PARS import aggregate, normalize_group, parse_playlist, render
 
 SAMPLE = """#EXTM3U x-tvg-url="https://example.com/guide.xml"
 #EXTINF:-1 tvg-id="ABCNews.au@Sydney" tvg-logo="https://i.imgur.com/x.png" group-title="News",ABC News (Australia) (720p)
@@ -24,7 +24,9 @@ def test_parse_keeps_vlcopt_and_tvg_id():
     assert duna["title"] == "Duna, World"          # comma in title kept
     assert duna["options"] == ["#EXTVLCOPT:http-user-agent=Mozilla/5.0"]
     assert chans[0]["tvg-id"] == "ABCNews.au@Sydney"
-    assert chans[0]["group-title"] == "AU - News"  # label prefix
+    assert chans[0]["group-title"] == "News"  # type only, no label prefix
+    assert chans[1]["group-title"] == "General"
+    assert chans[2]["group-title"] == "Kids"
     assert chans[2]["tvg-logo"] == ""              # missing logo is fine
 
 
@@ -82,3 +84,30 @@ https://example.com/movie2.m3u8?token=secret
     titles = [c["title"] for c in parse_playlist(text, "AU", stats)]
     assert titles == ["Stingray Pop Adult"]
     assert stats == {"raw": 6, "nsfw": 3, "token": 2}
+
+
+def test_groups_are_type_only_and_synonyms_merged():
+    # Clint's example: every country's Comedy is just "Comedy".
+    assert normalize_group("AU - Comedy") == "Comedy"
+    assert normalize_group("UK - Comedy") == "Comedy"
+    assert normalize_group("US - Comedy") == "Comedy"
+    assert normalize_group("Comedy") == "Comedy"
+    # Synonyms from different sources collapse to one group.
+    assert normalize_group("UK - Sport") == "Sports"
+    assert normalize_group("FAST - Sports") == "Sports"
+    assert normalize_group("UK - Documentaries") == "Documentary"
+    assert normalize_group("US - Reality TV") == "Reality"
+    assert normalize_group("EN - VOD Movies (EN)") == "Movies"
+    assert normalize_group("US - Local News") == "News"
+    # Place/service/uncategorised groups have no type -> General.
+    assert normalize_group("AU - Adelaide") == "General"
+    assert normalize_group("FAST - Fast Tubi") == "General"
+    assert normalize_group("US - Undefined") == "General"
+    assert normalize_group("") == "General"
+    # Label argument no longer prefixes groups when parsing.
+    text = """#EXTM3U
+#EXTINF:-1 group-title="Comedy",Funny Channel
+https://example.com/funny.m3u8
+"""
+    chans = list(parse_playlist(text, "UK"))
+    assert chans[0]["group-title"] == "Comedy"

@@ -7,7 +7,7 @@ Generated IPTV.m3u channel list currently contains 4,668 FREE IPTV channels (reb
 * Sources are English-speaking country lists (AU, NZ, UK, US, CA, IE) plus free FAST services (Pluto TV, Samsung TV Plus, Roku, Tubi); see `PARS/sources.txt`
 * Australian channels include the Adelaide free-to-air line-up; many UK/US/CA streams are geo-blocked from Australia
 * Compilation procedure ensures any URL duplicated between M3U files only occurs once in the final file
-* Channels are grouped by country then category (eg: "AU - News"), so Kodi's Group view browses by country first
+* Channels are grouped by type only (eg: "Comedy", "Movies", "News", "Sports") — every country's Comedy channels share one "Comedy" group, with no country prefix. Channels whose source group names a place or service rather than a type go in "General"
 * X-rated channels are filtered out by the parser, so the playlist is family-safe
 * Tokenised stream URLs are also filtered out, so no upstream tokens are republished; Plex is excluded for this reason
 * A dead source no longer breaks the run: it is reported and skipped
@@ -62,6 +62,6 @@ The steps to install IPTV Simple Client with the channel list in Kodi are:
 
 Once in "TV", the best way to find channels is to press left, click "Group", then choose the category you are interested in
 
-Groups are prefixed by country (AU, NZ, UK, US, CA, IE, EN, FAST), so start with the AU groups for channels that play in Adelaide
+Groups are by type only (Comedy, Movies, News, Sports, Kids, Documentary and so on, plus "General" for everything uncategorised), so pick the type you feel like watching. Note many UK/US/CA streams are geo-blocked from Australia; the Adelaide free-to-air channels are in "General" along with the other Australian line-up
 
 Email: cdgamlin (ąţ) gmail (ɗδţ) com
